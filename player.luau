@@ -116,8 +116,8 @@ function playerClass:removeConnection(connection : RBXScriptConnection)
 	
 	if self.playerConnections and typeof(self.playerConnections) == "table" then
 		if self.playerConnections[connection] then
-			if self.playerConnections[connection].Connected and
-				typeof(self.playerConnections[connection].Connected) == "boolean"
+			if connection.Connected and
+				typeof(connection.Connected) == "boolean"
 			then
 				if self.playerConnections[connection].Disconnect and 
 					typeof(self.playerConnections[connection].Disconnect) == "function"
@@ -303,6 +303,26 @@ function playerClass:destroy()
 			self._characterConnection:Disconnect()
 		end
 		self._characterConnection = nil
+	end
+	
+	if self.currentCharacter and typeof(self.currentCharacter) == "Instance" then
+		if self.currentCharacter:IsA("Model") then
+			self.currentCharacter:Destroy()
+		end
+		self.currentCharacter = nil :: any
+	end
+	
+	if self._firstCharacter and typeof(self._firstCharacter) == "Instance" then
+		if self._firstCharacter:IsA("Model") then
+			self._firstCharacter:Destroy()
+		end
+		self._firstCharacter = nil :: any
+	end
+	
+	if self.primaryPlayer and typeof(self.primaryPlayer) == "Instance" then
+		if self.primaryPlayer:IsA("Player") then
+			self.primaryPlayer = nil :: any
+		end
 	end
 	
 	if getmetatable(self) ~= nil then
