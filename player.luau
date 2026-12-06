@@ -21,13 +21,14 @@
 		player:setAttribute("Test", true)
 		player:setAttribute("Test", false)
 		player:removeAttribute("Test")
+		player:transformCharacterTo(newModel)
 		
 		player:destroy()
 	==================================================
 	
 	@notes
 		- This class is used to handle player data and events.
-		- You can call this module like this : playerClass.new(player) or playerClass()
+		- You can call this module like this : playerClass.new(player)
 	
 	If you found any issues you can report to me in
 	Discord : @gipqipbuilder1
@@ -43,24 +44,21 @@ playerClass.__index = playerClass
 
 --@constructor : PlayerObject
 function playerClass.new(player : Player)
-	local self = setmetatable({}, playerClass)
+	local self = setmetatable({}, playerClass) :: PlayerObject
 	
 	self.primaryPlayer = player :: Player
 	self.attributes = {} :: {[string] : any}
 	self.playerConnections = {} :: {[RBXScriptConnection] : any}
 	
-	self._characterConnection = nil :: RBXScriptConnection?
-	self._firstCharacter = player.Character or player.CharacterAdded:Wait() :: Model
-	self.currentCharacter = self._firstCharacter :: Model
-	
 	self.signal = listenerSignal.new() :: listenerSignal.ListenerSignal
 	self.signal:createTopic("attributeOverwritten")
 	self.signal:createTopic("attributeAdded")
 	self.signal:createTopic("attributeRemoved")
+	self.signal:createTopic("updateCharacter")
 	
-	if not self.primaryPlayer or
-		typeof(self.primaryPlayer) ~= "Instance" or
-		not self.primaryPlayer:IsA("Player")
+	if not player or
+		typeof(player) ~= "Instance" or
+		not player:IsA("Player")
 	then
 		if not players.LocalPlayer then
 			local allPlayers = players:GetPlayers()
@@ -74,6 +72,16 @@ function playerClass.new(player : Player)
 				self.primaryPlayer = players.LocalPlayer :: Player
 			end
 		end
+	end
+	
+	self._characterConnection = nil :: RBXScriptConnection?
+	self._firstCharacter = self.primaryPlayer.Character or
+		self.primaryPlayer.CharacterAdded:Wait() :: Model
+	self.currentCharacter = self._firstCharacter :: Model
+	
+	if self.syncCharacterDynamically and
+		typeof(self.syncCharacterDynamically) == "function" then
+		self:syncCharacterDynamically(true)
 	end
 	
 	return self :: PlayerObject
@@ -136,6 +144,9 @@ function playerClass:syncCharacterDynamically(enable : boolean)
 			if not self._characterConnection then
 				self._characterConnection = 
 					self.primaryPlayer.CharacterAdded:Connect(function(character : Model)
+						self.signal:fire("updateCharacter", 
+						{oldCharacter = self.currentCharacter,
+						newCharacter = character})
 					self.currentCharacter = character
 				end)
 			end
@@ -239,6 +250,37 @@ function playerClass:removeAttribute(attributeName : string)
 	end
 end
 
+--@function : transformCharacterTo
+--@description : Transforms the player's character to a new character
+function playerClass:transformCharacterTo(character : Model)
+	if not self then return end
+	if typeof(self) ~= "table" then return end
+	if getmetatable(self) ~= playerClass then return end
+	
+	if not character then return end
+	if typeof(character) ~= "Instance" then return end
+	if not character:IsA("Model") then return end
+	
+	if self.currentCharacter and typeof(self.currentCharacter) == "Instance" then
+		if self.currentCharacter:IsA("Model") then
+			if self.currentCharacter == character then return end
+			if self.signal and typeof(self.signal) == "table" then
+				self.signal:fire("updateCharacter", {
+					oldCharacter = self.currentCharacter,
+					newCharacter = character,
+				})
+			end
+			self.currentCharacter = character :: Model
+			if self.primaryPlayer and typeof(self.primaryPlayer) == "Instance" then
+				if self.primaryPlayer:IsA("Player") then
+					if self.primaryPlayer.Character == self.currentCharacter then return end
+					self.primaryPlayer.Character = character
+				end
+			end
+		end
+	end
+end
+
 --@function : destroy
 --@description : Destroys the player object
 function playerClass:destroy()
@@ -270,9 +312,6 @@ end
 
 --@metatables
 setmetatable(playerClass, {
-	__call = function(_, ...)
-		return playerClass.new(...)
-	end,
 	__index = function(_, key)
 		if not key then return nil end
 		if typeof(key) ~= "string" then return nil end
@@ -289,11 +328,11 @@ setmetatable(playerClass, {
 --@export : PlayerObject
 export type PlayerObject = {
 	primaryPlayer : Player,
-	currentCharacter : Model?,
+	currentCharacter : Model,
 	signal : listenerSignal.ListenerSignal,
 	attributes : {[string] : any},
 	playerConnections : {[RBXScriptConnection] : any},
-	_firstCharacter : Model?,
+	_firstCharacter : Model,
 	_characterConnection : RBXScriptConnection?,
 	destroy : (self : PlayerObject) -> (),
 	getFirstCharacter : (self : PlayerObject) -> Model?,
@@ -304,6 +343,7 @@ export type PlayerObject = {
 	addConnection : (self : PlayerObject, connection : RBXScriptConnection,
 		connectionData : any) -> (),
 	removeConnection : (self : PlayerObject, connection : RBXScriptConnection) -> (),
+	transformCharacterTo : (self : PlayerObject, character : Model) -> (),
 	
 	__index : PlayerObject,
 	new : (primaryPlayer : Player) -> PlayerObject,
